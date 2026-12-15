@@ -1,0 +1,269 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RL Command Center</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000000;            /* pure black = transparent on Xreal glasses */
+    --surface-1: #1a1a19;
+    --surface-2: #242422;
+    --border: #383835;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8e8d85;
+    --accent: #3987e5;
+    --good: #0ca30c;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --critical: #d03b3b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text-primary);
+    font: 15px/1.45 system-ui, "Segoe UI", sans-serif; padding-block: 24px 48px;
+    padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px));
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .open-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; text-decoration: none;
+              color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border);
+              border-radius: 8px; padding: 6px 12px; }
+  .open-btn:hover, .open-btn:focus-visible { border-color: var(--accent); outline: none; }
+  .open-btn.resume { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .open-btn.resume:hover, .open-btn.resume:focus-visible { filter: brightness(1.12); }
+  button.open-btn { cursor: pointer; font-family: inherit; }
+  .open-btn.copy-resume.copied { color: #fff; background: var(--good); border-color: var(--good); }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ws-path { font-size: 12px; color: var(--text-muted); }
+  h1 { font-size: 26px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .sub { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .tile:hover { border-color: var(--text-muted); }
+  .tile .label { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .tile .value { font-size: 34px; font-weight: 650; line-height: 1.1; margin-top: 4px; }
+  .tile .hint { color: var(--text-muted); font-size: 12px; }
+
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filters button {
+    background: var(--surface-1); color: var(--text-secondary); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .filters button[aria-pressed="true"] { background: var(--text-primary); color: #000; border-color: var(--text-primary); }
+  .filters .count { color: var(--text-muted); margin-left: 4px; }
+  .filters button[aria-pressed="true"] .count { color: #444; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .card.attn { border-color: var(--warning); }
+  .card.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .focus-tag { color: var(--accent); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  h3.block { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 28px 0 10px; font-weight: 600; }
+  .delivered { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .done { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--text-secondary); }
+  .done strong { color: var(--text-primary); display: block; font-size: 14px; }
+  .done .tick { color: var(--good); margin-right: 6px; }
+  .card-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .card h2 { font-size: 17px; margin: 0; font-weight: 620; }
+  .summary { color: var(--text-secondary); font-size: 13px; margin: 0; }
+
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap;
+           padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-primary); }
+
+  .callout { border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .callout.you { background: rgba(250,178,25,0.10); border: 1px solid rgba(250,178,25,0.45); }
+  .callout.you strong { color: var(--warning); }
+  .callout.wait { background: var(--surface-2); border: 1px solid var(--border); }
+  .callout.wait strong { color: var(--text-primary); }
+
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 0 0 6px; }
+  ul.next { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-secondary); }
+  .meta { display: flex; justify-content: space-between; gap: 10px; color: var(--text-muted); font-size: 12px; margin-top: auto; padding-top: 4px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .stale { color: var(--serious); }
+  details { font-size: 13px; color: var(--text-secondary); }
+  details summary { cursor: pointer; color: var(--text-muted); font-size: 12px; }
+  details pre { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
+  .empty { color: var(--text-muted); font-size: 13px; font-style: italic; }
+
+  @media (max-width: 800px) { .tiles { grid-template-columns: repeat(2, 1fr); }
+    body { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+    .grid { grid-template-columns: 1fr; } }
+</style>
+<header>
+  <div>
+    <h1 id="title">Command Center</h1>
+    <div class="sub">Generated <span id="updated"></span> from <code>rl-systems/areas</code></div>
+  </div>
+  <div id="home-link"></div>
+</header>
+
+<section class="tiles" id="tiles" aria-label="Summary"></section>
+<div class="filters" role="group" aria-label="Filter" id="filters"></div>
+<main class="grid" id="grid"></main>
+
+<h3 class="block" id="delivered-title">Delivered</h3>
+<section class="delivered" id="delivered" aria-labelledby="delivered-title"></section>
+
+<script src="data.js"></script>
+<script>
+  const STATUS = {
+    delivered: { label: "Delivered",     icon: "✓",  color: "var(--good)" },
+    live:     { label: "Live",           icon: "✓",  color: "var(--good)" },
+    ready:    { label: "Ready to launch", icon: "◐", color: "var(--warning)" },
+    building: { label: "Building",       icon: "▶",  color: "var(--accent)" },
+    blocked:  { label: "Blocked",        icon: "■",  color: "var(--critical)" },
+    paused:   { label: "Paused",         icon: "❚❚", color: "var(--text-muted)" },
+    planned:  { label: "Planned",        icon: "○",  color: "var(--text-muted)" }
+  };
+  const ORDER = ["blocked", "ready", "building", "paused", "planned", "live"];
+  const STALE_DAYS = 14;
+
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const daysAgo = d => Math.floor((Date.now() - new Date(d + "T12:00:00")) / 86400000);
+
+  const data = window.DASHBOARD_DATA;
+  // "Open workspace" opens VS Code on Daniel's PC, so it only shows on the local copy.
+  const LOCAL = location.protocol === "file:";
+  const wsUrl = folder => "vscode://file/" + encodeURI(data.workRoot + (folder ? "/" + folder : ""));
+  function workspaceLink(folder, label) {
+    return LOCAL
+      ? `<a class="open-btn" href="${esc(wsUrl(folder))}">${esc(label)} ↗</a>`
+      : `<span class="ws-path">Workspace: work/${esc(folder || "")}</span>`;
+  }
+  // Header "Continue this chat": vscode:// deep-link reopens a conversation in the VS
+  // Code extension. Reliable only when that session's folder is the OPEN workspace, so
+  // it is used for the command-center chat (its folder is this workspace), not projects.
+  const sessionUrl = id => "vscode://anthropic.claude-code/open?session=" + encodeURIComponent(id);
+  function sessionLink(session, label) {
+    if (!LOCAL || !session) return "";
+    return `<a class="open-btn resume" href="${esc(sessionUrl(session.id))}" title="Reopen this conversation in the VS Code extension (last active ${esc(session.updated)})">${esc(label)}</a>`;
+  }
+
+  // Project cards: copy `claude --resume <id>` to the clipboard. Unlike the deep-link,
+  // this resolves a session from ANY directory (CLI searches all projects), so it works
+  // even for the project sessions orphaned when their folders moved on 2026-11-27.
+  const resumeCmd = session => "claude --resume " + session.id;
+  function copyButton(session) {
+    if (!LOCAL || !session) return "";
+    const cmd = resumeCmd(session);
+    return `<button type="button" class="open-btn copy-resume" data-cmd="${esc(cmd)}" title="Copy &quot;${esc(cmd)}&quot; — paste it in a Claude Code terminal to resume this conversation (last active ${esc(session.updated)})">▶ Resume (copy cmd)</button>`;
+  }
+  function fallbackCopy(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch { return false; }
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  document.addEventListener("click", e => {
+    const btn = e.target.closest(".copy-resume");
+    if (!btn) return;
+    Promise.resolve(copyText(btn.dataset.cmd)).then(ok => {
+      const prev = btn.textContent;
+      btn.textContent = ok ? "✓ Copied — paste in a terminal" : "⚠ Copy failed — see Notes";
+      btn.classList.toggle("copied", ok);
+      setTimeout(() => { btn.textContent = prev; btn.classList.remove("copied"); }, 2400);
+    });
+  });
+  const delivered = data.areas.filter(a => a.status === "delivered");
+  const areas = data.areas.filter(a => a.status !== "delivered").sort((a, b) =>
+    (b.priority ? 1 : 0) - (a.priority ? 1 : 0) ||
+    (b.needsYou ? 1 : 0) - (a.needsYou ? 1 : 0) || ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+
+  const FILTERS = [
+    { key: "all",      label: "All",            test: () => true },
+    { key: "focus",    label: "★ Focus",        test: a => a.priority },
+    { key: "you",      label: "Needs you",      test: a => !!a.needsYou },
+    { key: "blocked",  label: "Waiting on others", test: a => !!a.blockedOn },
+    { key: "building", label: "Building",       test: a => a.status === "building" || a.status === "ready" },
+    { key: "live",     label: "Live",           test: a => a.status === "live" },
+    { key: "stale",    label: `Not updated in ${STALE_DAYS}+ days`, test: a => daysAgo(a.updated) >= STALE_DAYS }
+  ];
+  let filter = "all";
+
+  function setFilter(key) {
+    filter = key;
+    document.querySelectorAll("#filters button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.filter === key)));
+    renderGrid();
+  }
+
+  function renderTiles() {
+    const n = k => areas.filter(FILTERS.find(f => f.key === k).test).length;
+    const tiles = [
+      { key: "all",     label: "Active workstreams", value: areas.length, hint: `${n("focus")} in focus · ${delivered.length} delivered` },
+      { key: "you",     label: `<span style="color:var(--warning)">●</span> Needs you`, value: n("you"), hint: "decisions or actions only you can take" },
+      { key: "blocked", label: `<span style="color:var(--critical)">■</span> Waiting on others`, value: n("blocked"), hint: "blocked by someone else" },
+      { key: "building", label: `<span style="color:var(--accent)">▶</span> In progress`, value: n("building"), hint: "building or ready to launch" }
+    ];
+    document.getElementById("tiles").innerHTML = tiles.map(t => `
+      <button class="tile" data-filter="${t.key}"><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="hint">${t.hint}</div></button>`).join("");
+    document.querySelectorAll(".tile").forEach(b => b.addEventListener("click", () => setFilter(b.dataset.filter)));
+  }
+
+  function renderFilters() {
+    document.getElementById("filters").innerHTML = FILTERS.map(f =>
+      `<button data-filter="${f.key}" aria-pressed="${f.key === filter}">${f.label}<span class="count">${areas.filter(f.test).length}</span></button>`).join("");
+    document.querySelectorAll("#filters button").forEach(b => b.addEventListener("click", () => setFilter(b.dataset.filter)));
+  }
+
+  function renderCard(a) {
+    const s = STATUS[a.status];
+    const age = daysAgo(a.updated);
+    return `<article class="card ${a.priority ? "focus" : a.needsYou ? "attn" : ""}">
+      <div class="card-head">
+        <div>${a.priority ? `<div class="focus-tag">★ Focus</div>` : ""}<h2>${esc(a.title)}</h2></div>
+        <span class="badge"><span style="color:${s.color}" aria-hidden="true">${s.icon}</span>${s.label}</span>
+      </div>
+      <p class="summary">${esc(a.summary)}</p>
+      ${a.needsYou ? `<div class="callout you"><strong>Needs you:</strong> ${esc(a.needsYou)}</div>` : ""}
+      ${a.blockedOn ? `<div class="callout wait"><strong>Waiting on:</strong> ${esc(a.blockedOn)}</div>` : ""}
+      ${a.next.length ? `<div><div class="section-title">Next</div><ul class="next">${a.next.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}
+      <div><div class="section-title">Agents</div>${a.agents.length
+        ? a.agents.map(g => `<div>${esc(g.name)} — ${esc(g.task)}</div>`).join("")
+        : `<div class="empty">No agent assigned yet</div>`}</div>
+      ${(a.workspace || a.session) ? `<div class="btn-row">${a.workspace ? workspaceLink(a.workspace, "Open workspace") : ""}${copyButton(a.session)}</div>` : ""}
+      <div class="chips">${a.tools.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+      ${a.notes ? `<details><summary>Notes</summary><pre>${esc(a.notes)}</pre></details>` : ""}
+      <div class="meta">
+        <span>${a.people.length ? "With " + a.people.map(esc).join(", ") : "Solo"}</span>
+        <span class="${age >= STALE_DAYS ? "stale" : ""}" title="Last update ${esc(a.updated)}">${age >= STALE_DAYS ? "⚠ " : ""}updated ${age === 0 ? "today" : age + "d ago"}</span>
+      </div>
+    </article>`;
+  }
+
+  function renderGrid() {
+    const f = FILTERS.find(x => x.key === filter);
+    const list = areas.filter(f.test);
+    document.getElementById("grid").innerHTML = list.map(renderCard).join("") || `<div class="empty">Nothing here</div>`;
+  }
+
+  document.getElementById("title").textContent = data.project || "Command Center";
+  document.getElementById("updated").textContent = new Date(data.generatedAt).toLocaleString("en-GB");
+  function renderDelivered() {
+    document.getElementById("delivered-title").textContent = `Delivered (${delivered.length})`;
+    document.getElementById("delivered").innerHTML = delivered.map(a => `
+      <div class="done"><strong><span class="tick">✓</span>${esc(a.title)}</strong>${esc(a.summary)}${
+        (a.workspace || a.session) ? `<div class="btn-row" style="margin-top:10px">${a.workspace ? workspaceLink(a.workspace, "Open workspace") : ""}${copyButton(a.session)}</div>` : ""
+      }</div>`).join("")
+      || `<div class="empty">Nothing delivered yet</div>`;
+  }
+
+  if (LOCAL) document.getElementById("home-link").innerHTML =
+    `<div class="btn-row">${sessionLink(data.rootSession, "⟳ Continue this chat")}${workspaceLink("", "Open command center")}</div>`;
+  renderTiles();
+  renderFilters();
+  renderGrid();
+  renderDelivered();
+</script>
